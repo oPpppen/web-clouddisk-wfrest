@@ -1,0 +1,26 @@
+# CMake / build
+build/
+cmake-build-*/
+CMakeFiles/
+CMakeCache.txt
+cmake_install.cmake
+Makefile
+compile_commands.json
+
+# binary / object
+*.o
+*.out
+*.a
+*.so
+
+# log
+*.log
+log/
+
+# runtime upload files
+upload_files/*
+!upload_files/.gitkeep
+
+# editor temp
+.vscode/
+*.swp
