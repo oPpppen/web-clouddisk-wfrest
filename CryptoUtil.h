@@ -6,7 +6,7 @@
 struct User {
     int id;
     std::string username;
-    std::string password; /* 密码的哈希值 */
+    std::string hashedPassword; /* 密码的哈希值 */
     std::string salt;
     std::string createdAt;
 };

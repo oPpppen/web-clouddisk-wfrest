@@ -24,3 +24,4 @@ upload_files/*
 # editor temp
 .vscode/
 *.swp
+server
