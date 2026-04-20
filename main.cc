@@ -17,6 +17,7 @@ void sig_handler(int)
 
 int main()
 {
+    srand(time(NULL));
     signal(SIGINT, sig_handler);
 
     CloudDiskServer server;

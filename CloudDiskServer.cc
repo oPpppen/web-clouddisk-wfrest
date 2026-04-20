@@ -189,7 +189,7 @@ void CloudDiskServer::register_auth_module() {
     string hashcode = CryptoUtil::hash_password(password, salt);
     string sql = "INSERT INTO tbl_user (username, password, salt) VALUES ('" +
                  username + "', '" + hashcode + "', '" + salt + "')";
-    cout << "[SQL] " << sql << endl; /* 日志 */
+    cout << "[SQL] " << sql << endl;
 
     resp->MySQL(DatabaseURL, sql, [resp](MySQLResultCursor *cursor) {
       if (cursor->get_cursor_status() != MYSQL_STATUS_OK) {
@@ -211,14 +211,12 @@ void CloudDiskServer::register_auth_module() {
 
     //解析json数据，获取用户名和密码
     json j;
+    cout << "[req->body()]:" << req->body() << endl;
     j = json::parse(req->body());
+    cout << "[parse(req->body())]:" << j.dump(2) << endl;
     string username = j["username"];
     string password = j["password"];
 
-    // 2. 校验用户名和密码(用户名是否在黑名单内，密码是否符合强度要求...)
-    // 这些校验可能前端也会做 (提升用户体验)
-    // 但是后端永远不要相信前端传过来的数据
-    // (因为很容易绕过前端，直接给后端发发送请求，比如用 curl)
     if (username == "" || password == "") {
       resp->set_status(HttpStatusBadRequest);
       resp->String(R"({"status":"error","message":"用户名和密码不能为空"})");
@@ -228,7 +226,6 @@ void CloudDiskServer::register_auth_module() {
     // 3.校验通过后，创建MySQL任务，将用户名和密码插入到MySQL数据库
     string sql =
         "SELECT * FROM tbl_user WHERE username='" + username + "' AND tomb=0";
-    cout << "[SQL] " << sql << endl; /* 日志 */
 
     WFMySQLTask *task = WFTaskFactory::create_mysql_task(
         DatabaseURL, RetryMax, std::bind(signin_callback, resp, password, _1));
@@ -302,12 +299,13 @@ void CloudDiskServer::register_file_module() {
     }
 
     // 3. 处理表单文件
-    //Form类型    using Form = std::map<std::string, std::pair<std::string, std::string>>; 
+    // Form类型    using Form = std::map<std::string, std::pair<std::string,
+    // std::string>>;
     Form &form = req->form();
-        if (form.empty()) {
-        resp->set_status(HttpStatusBadRequest);
-        resp->String(R"({"status":"error","message":"没有上传文件"})");
-        return;
+    if (form.empty()) {
+      resp->set_status(HttpStatusBadRequest);
+      resp->String(R"({"status":"error","message":"没有上传文件"})");
+      return;
     }
     for (const auto &[_, file] : form) {
       const auto &[filename, content] = file;
@@ -336,28 +334,51 @@ void CloudDiskServer::register_file_module() {
       write(fd, content.c_str(), content.size());
       close(fd);
 
-      // [OSS备份]
+
+
+
+      // 阿里云OSS备份
+      OssManager* oss=OssManager::get_instance();
+      shared_ptr<stringstream> ss=make_shared<stringstream>(std::move(content));
+      //将路径名作为Oss对象的名字
+      if(!oss->upload_object("web-clouddisk",filepath,ss))
+      {
+        cout<<"Oss错了"<<endl;
+        cerr<<"Error:Oss upload failed!"<<endl;
+      }
+
+
+
 
       // 写`tbl_file`表
       string sql =
-          "REPLACE INTO tbl_file (uid, filename, hashcode, size) VALUES (" +
+          "INSERT INTO tbl_file (uid, filename, hashcode, size) VALUES (" +
           std::to_string(user.id) + ", '" + filename + "', '" + hashcode +
-          "', " + std::to_string(content.size()) + ")";
+          "', " + std::to_string(content.size()) +
+          ") ON DUPLICATE KEY UPDATE id = LAST_INSERT_ID(id)";
 
       cout << "[SQL] " << sql << endl;
 
-      resp->MySQL(DatabaseURL, sql, [resp](MySQLResultCursor *cursor) {
-        if (cursor->get_cursor_status() != MYSQL_STATUS_OK) {
-          resp->set_status(HttpStatusInternalServerError);
-          // cout<<"sql错误"<<endl;
-          resp->String(R"({"status":"error","message":"内部服务器错误"})");
-          return;
-        }
+      resp->MySQL(
+          DatabaseURL, sql, [resp, filename](MySQLResultCursor *cursor) {
+            if (cursor->get_cursor_status() != MYSQL_STATUS_OK) {
+              resp->set_status(HttpStatusInternalServerError);
+              // cout<<"sql错误"<<endl;
+              resp->add_header_pair("Content-Type", "application/json");
+              resp->String(R"({"status":"error","message":"内部服务器错误"})");
+              return;
+            }
 
-        resp->String(R"({"status":"ok","message":"上传成功！"})");
-        // resp->Redirect("/static/view/home.html", HttpStatusSeeOther);
-        //  cout<<"重定向错误"<<endl;
-      });
+            json result;
+            result["status"] = "success";
+            result["message"] = "上传成功";
+            result["data"]["fileId"] = (int)cursor->get_insert_id();
+            result["data"]["filename"] = filename;
+
+            resp->set_status(HttpStatusCreated);
+            resp->add_header_pair("Content-Type", "application/json");
+            resp->String(result.dump(2));
+          });
     }
   });
 

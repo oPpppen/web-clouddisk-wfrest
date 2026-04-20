@@ -1,6 +1,7 @@
 #pragma once
 #include <wfrest/HttpServer.h>
 #include <workflow/WFFacilities.h>
+#include "OssManager.h"
 
 // 设计原则：组合优于继承
 //     组合：有选择的复用代码
@@ -31,7 +32,7 @@ private:
     void register_file_module();
 
 private:
-    // 名字中最好不要带具体的实现细节
+    // 名字中不要带具体的实现细节
     // 方便以后修改具体的实现
     wfrest::HttpServer server_; // 组合
 };

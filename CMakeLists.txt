@@ -16,6 +16,7 @@ set(CMAKE_RUNTIME_OUTPUT_DIRECTORY ../)
 # 生成的可执行程序
 add_executable(server
     CryptoUtil.cc
+    OssManager.cc
     CloudDiskServer.cc
     main.cc
 )
@@ -28,7 +29,10 @@ target_compile_options(server PRIVATE
 
 # -lcrypto -lssl -ljwt -lwfrest
 target_link_libraries(server PRIVATE 
+    alibabacloud-oss-cpp-sdk
+    curl
     crypto
+    pthread
     ssl
     jwt
     wfrest
